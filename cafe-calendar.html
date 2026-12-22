@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cafe Calendar</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { min-height: 100%; background: #191919; color: #DEC59E; font-family: "Nunito", system-ui, sans-serif; user-select: none; }
+  body { display: flex; justify-content: center; padding: 10px; }
+  .card { position: relative; width: 100%; max-width: 900px; border-radius: 18px; padding: 16px 18px 16px; background: linear-gradient(120deg, #33432B, #2E3524 40%, #33302A 70%, #3A2C24); box-shadow: 0 8px 24px rgba(0, 0, 0, .35); }
+  .card::after { content: ""; position: absolute; inset: 7px; border: 1px solid rgba(196, 134, 109, .55); border-radius: 13px; pointer-events: none; }
+  .head { display: flex; align-items: center; justify-content: center; gap: 14px; margin-bottom: 10px; }
+  .month { font-family: "Fraunces", Georgia, serif; font-size: 21px; font-weight: 500; color: #F1DFC0; min-width: 190px; text-align: center; }
+  .arrow, .today { border-radius: 99px; display: grid; place-items: center; cursor: pointer; color: #DEC59E; transition: background .2s; outline: none; }
+  .arrow { width: 30px; height: 30px; font-size: 20px; }
+  .today { position: absolute; right: 22px; top: 18px; font-size: 12px; padding: 4px 10px; border: 1px solid rgba(222, 197, 158, .35); }
+  .arrow:hover, .arrow:focus-visible, .today:hover, .today:focus-visible { background: rgba(222, 197, 158, .14); }
+  .grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+  .dow { text-align: center; font-size: 11.5px; font-weight: 700; color: #CDB894; letter-spacing: .04em; padding-bottom: 2px; }
+  .day { position: relative; min-height: 66px; border-radius: 9px; padding: 5px 6px; background: rgba(25, 25, 25, .28); border: 1px solid rgba(222, 197, 158, .08); cursor: pointer; outline: none; transition: background .2s, border-color .2s; overflow: hidden; }
+  .day:hover, .day:focus-visible { background: rgba(222, 197, 158, .1); }
+  .day.out { opacity: .32; }
+  .day.now { border-color: rgba(217, 150, 123, .9); box-shadow: inset 0 0 0 1px rgba(217, 150, 123, .5); }
+  .day.sel { background: rgba(222, 197, 158, .16); border-color: rgba(222, 197, 158, .5); }
+  .num { font-size: 12.5px; font-weight: 700; color: #F1DFC0; }
+  .tags { display: flex; flex-direction: column; gap: 2px; margin-top: 3px; }
+  .tag { display: flex; align-items: center; gap: 4px; font-size: 10.5px; line-height: 1.25; color: #EADBC0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tag i { flex: none; width: 7px; height: 7px; border-radius: 50%; }
+  .more { font-size: 10px; color: #CDB894; }
+  .legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; margin-top: 12px; font-size: 12px; color: #CDB894; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .detail { margin-top: 10px; min-height: 20px; text-align: center; font-size: 13px; color: #EADBC0; }
+  .detail b { font-family: "Fraunces", Georgia, serif; font-weight: 500; color: #F1DFC0; margin-right: 8px; }
+  .note { text-align: center; font-size: 12.5px; color: #CDB894; margin-top: 6px; min-height: 16px; }
+  @media (max-width: 560px) { .tag span { display: none; } .tags { flex-direction: row; flex-wrap: wrap; } .day { min-height: 46px; } }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="head">
+    <div class="arrow" id="prev" role="button" tabindex="0" aria-label="Previous month">‹</div>
+    <div class="month" id="month">&nbsp;</div>
+    <div class="arrow" id="next" role="button" tabindex="0" aria-label="Next month">›</div>
+  </div>
+  <div class="today" id="today" role="button" tabindex="0">Today</div>
+  <div class="grid" id="grid"></div>
+  <div class="detail" id="detail"></div>
+  <div class="legend" id="legend"></div>
+  <div class="note" id="note"></div>
+</div>
+<script>
+  const TRACKERS = [
+    { key: "study",   name: "Study",   color: "#DEC59E", fmt: v => `${v} h studied` },
+    { key: "papers",  name: "Papers",  color: "#8FA06A", fmt: v => `${v} paper${v === 1 ? "" : "s"} read` },
+    { key: "writing", name: "Writing", color: "#D9967B", fmt: v => `${v} piece${v === 1 ? "" : "s"} written` },
+    { key: "gym",     name: "Gym",     color: "#E8A6A0", fmt: v => `${v} gym session${v === 1 ? "" : "s"}` },
+    { key: "books",   name: "Books",   color: "#E2B86B", fmt: v => `${v} book${v === 1 ? "" : "s"} finished` },
+    { key: "hobbies", name: "Hobbies", color: "#7FB39C", fmt: v => `${v} h on hobbies` },
+  ];
+  const short = { study: v => `${v} h Study`, papers: v => `${v} Paper${v === 1 ? "" : "s"}`, writing: v => `${v} Writing`, gym: v => "Gym", books: v => `${v} Book${v === 1 ? "" : "s"}`, hobbies: v => `${v} h Hobbies` };
+  const API = new URLSearchParams(location.search).get("api");
+  const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+  const pad = n => String(n).padStart(2, "0");
+  const key = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  let days = {}, view = new Date(), sel = null;
+  view = new Date(view.getFullYear(), view.getMonth(), 1);
+
+  document.getElementById("legend").innerHTML = TRACKERS.map(t => `<span><i style="background:${t.color}"></i>${t.name}</span>`).join("");
+
+  function draw() {
+    document.getElementById("month").textContent = view.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+    const grid = document.getElementById("grid"), todayKey = key(new Date());
+    let html = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(d => `<div class="dow">${d}</div>`).join("");
+    const start = new Date(view); start.setDate(1 - view.getDay());
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(start); d.setDate(start.getDate() + i);
+      if (i === 35 && d.getMonth() !== view.getMonth()) break;
+      const k = key(d), e = days[k] || {}, items = TRACKERS.filter(t => e[t.key]);
+      const tags = items.slice(0, 3).map(t => `<div class="tag"><i style="background:${t.color}"></i><span>${short[t.key](e[t.key])}</span></div>`).join("") + (items.length > 3 ? `<div class="more">+${items.length - 3} more</div>` : "");
+      const cls = ["day", d.getMonth() !== view.getMonth() ? "out" : "", k === todayKey ? "now" : "", k === sel ? "sel" : ""].join(" ");
+      html += `<div class="${cls}" data-k="${k}" role="button" tabindex="0" aria-label="${d.toDateString()}"><div class="num">${d.getDate()}</div><div class="tags">${tags}</div></div>`;
+    }
+    grid.innerHTML = html;
+    grid.querySelectorAll(".day").forEach(el => {
+      const pick = () => { sel = el.dataset.k; showDetail(); draw(); };
+      el.addEventListener("click", pick); el.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); pick(); } });
+    });
+  }
+  function showDetail() {
+    const box = document.getElementById("detail");
+    if (!sel) { box.innerHTML = ""; return; }
+    const [y, m, d] = sel.split("-").map(Number), e = days[sel] || {};
+    const items = TRACKERS.filter(t => e[t.key]).map(t => t.fmt(e[t.key]));
+    const label = new Date(y, m - 1, d).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+    box.innerHTML = `<b>${label}</b>` + (items.length ? items.join(" · ") : "Nothing logged");
+  }
+  const nav = (id, fn) => { const b = document.getElementById(id); b.addEventListener("click", fn); b.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fn(); } }); };
+  nav("prev", () => { view.setMonth(view.getMonth() - 1); draw(); });
+  nav("next", () => { view.setMonth(view.getMonth() + 1); draw(); });
+  nav("today", () => { const t = new Date(); view = new Date(t.getFullYear(), t.getMonth(), 1); sel = key(t); showDetail(); draw(); });
+
+  async function load() {
+    const note = document.getElementById("note");
+    draw();
+    if (!API) { note.textContent = "Add your helper's link to the end of this embed's address to see your days."; return; }
+    try {
+      const res = await fetch(API, { cache: "no-store" }); const data = await res.json();
+      if (!res.ok || data.error) throw new Error(data.error || res.status);
+      days = data.days || {}; store.set("cafe-calendar-cache", days); note.textContent = ""; draw(); showDetail();
+    } catch (e) {
+      const cached = store.get("cafe-calendar-cache"); if (cached) { days = cached; draw(); }
+      note.textContent = "Couldn't reach your helper right now" + (cached ? ", so this is the last saved view." : ".");
+    }
+  }
+  load();
+</script>
+</body>
+</html>
